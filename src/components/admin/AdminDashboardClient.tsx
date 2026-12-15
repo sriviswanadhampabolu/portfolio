@@ -179,6 +179,34 @@ export function AdminDashboardClient({
           return;
         }
 
+        const serverLoginRes = await fetch("/api/admin/auth/login", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: loginEmail.trim(),
+            password: loginPassword,
+          }),
+        });
+
+        if (serverLoginRes.status !== 501) {
+          const serverLoginData = (await serverLoginRes.json()) as {
+            ok?: boolean;
+            error?: string;
+          };
+          if (!serverLoginRes.ok || !serverLoginData.ok) {
+            setLoginError(
+              serverLoginData.error ?? "Invalid login credentials."
+            );
+            return;
+          }
+          setLoginPassword("");
+          setPortfolioRoleChoice("admin");
+          router.refresh();
+          window.location.reload();
+          return;
+        }
+
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: loginEmail.trim(),
           password: loginPassword,

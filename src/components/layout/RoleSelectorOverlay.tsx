@@ -227,6 +227,32 @@ export function RoleSelectorOverlay() {
           return;
         }
 
+        // Try server-side admin login first (works without Magic Link when SUPABASE_SECRET_KEY is configured)
+        const serverLoginRes = await fetch("/api/admin/auth/login", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+
+        if (serverLoginRes.status !== 501) {
+          const serverLoginData = (await serverLoginRes.json()) as {
+            ok?: boolean;
+            error?: string;
+          };
+          if (!serverLoginRes.ok || !serverLoginData.ok) {
+            setError(serverLoginData.error ?? "Invalid login credentials.");
+            return;
+          }
+          setPassword("");
+          setShowAdminLogin(false);
+          setPortfolioRoleChoice("admin");
+          setEditMode(true);
+          router.refresh();
+          window.location.reload();
+          return;
+        }
+
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,

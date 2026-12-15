@@ -54,6 +54,28 @@ export function LoginCard({
 
     try {
       if (mode === "password") {
+        const serverLoginRes = await fetch("/api/admin/auth/login", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password }),
+        });
+
+        if (serverLoginRes.status !== 501) {
+          const serverLoginData = (await serverLoginRes.json()) as {
+            ok?: boolean;
+            error?: string;
+          };
+          if (!serverLoginRes.ok || !serverLoginData.ok) {
+            setError(serverLoginData.error ?? "Invalid login credentials.");
+            return;
+          }
+          setPortfolioRoleChoice("admin");
+          router.push("/");
+          router.refresh();
+          return;
+        }
+
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
