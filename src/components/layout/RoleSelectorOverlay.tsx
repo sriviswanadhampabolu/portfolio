@@ -6,6 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   BookOpen,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Mail,
@@ -69,8 +71,10 @@ export function RoleSelectorOverlay() {
   const [authMode, setAuthMode] = useState<"password" | "magic">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMagicHelper, setShowMagicHelper] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const allowedEmail = (process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "")
@@ -80,6 +84,7 @@ export function RoleSelectorOverlay() {
   const handleEnterAsReader = () => {
     setShowAdminLogin(false);
     setPassword("");
+    setShowMagicHelper(false);
     setEditMode(false);
     setPortfolioRoleChoice("reader");
   };
@@ -87,14 +92,52 @@ export function RoleSelectorOverlay() {
   const handleEnterAsAdmin = () => {
     setError(null);
     setNotice(null);
+    setShowMagicHelper(false);
     setPassword("");
     setShowAdminLogin(true);
+  };
+
+  const sendMagicLinkNow = async () => {
+    setError(null);
+    setNotice(null);
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) {
+      setError("Enter your admin email first.");
+      return;
+    }
+    if (allowedEmail && normalized !== allowedEmail) {
+      setError("Only the portfolio owner email is authorized for Admin role.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
+        },
+      });
+      if (otpError) {
+        setError(otpError.message);
+        return;
+      }
+      setShowMagicHelper(false);
+      setNotice(
+        "Magic login link sent! Open it from your email, then enter your admin password once to sync password login."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleAdminSignIn = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setShowMagicHelper(false);
 
     const normalized = email.trim().toLowerCase();
     if (allowedEmail && normalized !== allowedEmail) {
@@ -126,6 +169,15 @@ export function RoleSelectorOverlay() {
             setError(verifyData.error ?? "Invalid admin email or password.");
             return;
           }
+
+          // Best-effort sync of verified password to Supabase Auth so signInWithPassword
+          // works across new browsers and deployed URLs too.
+          try {
+            await supabase.auth.updateUser({ password });
+          } catch {
+            // Non-fatal
+          }
+
           setPassword("");
           setShowAdminLogin(false);
           setPortfolioRoleChoice("admin");
@@ -139,8 +191,9 @@ export function RoleSelectorOverlay() {
         });
         if (signInError) {
           setError(
-            `${signInError.message}. If you previously signed in with Magic Link, use Magic Link once and then update your password in Admin Security.`
+            `${signInError.message}. If your Supabase account hasn't set this password yet (e.g., on a new domain or after Magic Link login), sign in once via Magic Link below and then enter your password to sync it.`
           );
+          setShowMagicHelper(true);
           return;
         }
         setPassword("");
@@ -150,20 +203,7 @@ export function RoleSelectorOverlay() {
         router.refresh();
         window.location.reload();
       } else {
-        const { error: otpError } = await supabase.auth.signInWithOtp({
-          email: email.trim(),
-          options: {
-            shouldCreateUser: false,
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
-          },
-        });
-        if (otpError) {
-          setError(otpError.message);
-          return;
-        }
-        setNotice(
-          "Magic login link sent! Open the link in your email to enter Admin mode."
-        );
+        await sendMagicLinkNow();
       }
     } finally {
       setLoading(false);
@@ -335,20 +375,47 @@ export function RoleSelectorOverlay() {
                     />
 
                     {authMode === "password" && (
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Password"
-                        className="w-full rounded-xl border border-white/10 bg-slate-950/75 px-3.5 py-2 text-xs text-white focus:border-cyan-400/60 focus:outline-none"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Password"
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/75 py-2 pr-9 pl-3.5 text-xs text-white focus:border-cyan-400/60 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={
+                            showPassword ? "Hide password" : "Show password"
+                          }
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-white"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
                     )}
 
                     {error && (
-                      <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300">
-                        {error}
-                      </p>
+                      <div className="space-y-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-300">
+                        <p>{error}</p>
+                        {showMagicHelper && (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={sendMagicLinkNow}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyan-200 hover:bg-cyan-400/25"
+                          >
+                            <Mail className="h-3 w-3" />
+                            <span>Send Magic Link Now</span>
+                          </button>
+                        )}
+                      </div>
                     )}
 
                     {notice && (

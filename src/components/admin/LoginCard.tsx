@@ -57,7 +57,9 @@ export function LoginCard({
           password,
         });
         if (signInError) {
-          setError(signInError.message);
+          setError(
+            `${signInError.message}. If you haven't set your Supabase password yet, use Magic Link once, then use Change Password (or unlock Admin Mode) to sync it.`
+          );
           return;
         }
         setPortfolioRoleChoice("admin");

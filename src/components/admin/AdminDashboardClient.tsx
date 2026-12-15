@@ -169,6 +169,11 @@ export function AdminDashboardClient({
             setLoginError(data.error ?? "Invalid admin email or password.");
             return;
           }
+          try {
+            await supabase.auth.updateUser({ password: loginPassword });
+          } catch {
+            // Non-fatal
+          }
           setLoginPassword("");
           setPortfolioRoleChoice("admin");
           return;
@@ -180,7 +185,7 @@ export function AdminDashboardClient({
         });
         if (signInError) {
           setLoginError(
-            `${signInError.message}. If you previously signed in with Magic Link, sign in once with Magic Link first.`
+            `${signInError.message}. If you previously signed in with Magic Link, use Magic Link once and then enter your password to sync it.`
           );
           return;
         }
