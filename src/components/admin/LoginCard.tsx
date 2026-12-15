@@ -18,9 +18,11 @@ import { ChangePasswordCard } from "@/components/admin/ChangePasswordCard";
 export function LoginCard({
   currentEmail,
   isAdmin,
+  initialError,
 }: {
   currentEmail: string | null;
   isAdmin: boolean;
+  initialError?: string;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"password" | "magic">("password");
@@ -29,7 +31,7 @@ export function LoginCard({
   );
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError ?? null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const allowedEmail = (process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "")

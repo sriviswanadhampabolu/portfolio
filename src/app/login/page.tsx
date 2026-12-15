@@ -4,8 +4,18 @@ import { createClient } from "@/lib/supabase/server";
 import { Background3D } from "@/components/three/Background3D";
 import { LoginCard } from "@/components/admin/LoginCard";
 
-async function LoginContent() {
+async function LoginContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   await connection();
+  const params = await searchParams;
+  const errorMessage =
+    params.error === "auth_callback_failed"
+      ? "Magic link verification failed or expired. Please request a new Magic Link."
+      : params.error;
+
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const rawEmail = data?.claims?.email;
@@ -17,10 +27,20 @@ async function LoginContent() {
       userEmail.trim().toLowerCase() === configuredAdmin
   );
 
-  return <LoginCard currentEmail={userEmail} isAdmin={isAdmin} />;
+  return (
+    <LoginCard
+      currentEmail={userEmail}
+      isAdmin={isAdmin}
+      initialError={errorMessage}
+    />
+  );
 }
 
-export default function LoginPage() {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 py-12">
       <Background3D />
@@ -32,7 +52,7 @@ export default function LoginPage() {
             </div>
           }
         >
-          <LoginContent />
+          <LoginContent searchParams={searchParams} />
         </Suspense>
       </div>
     </div>

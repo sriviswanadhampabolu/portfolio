@@ -75,6 +75,8 @@ export function RoleSelectorOverlay() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMagicHelper, setShowMagicHelper] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
   const allowedEmail = (process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "")
@@ -125,9 +127,42 @@ export function RoleSelectorOverlay() {
         return;
       }
       setShowMagicHelper(false);
+      setOtpSent(true);
       setNotice(
-        "Magic login link sent! Open it from your email, then enter your admin password once to sync password login."
+        "Magic login email sent! Click the link in your email (or enter the 6-digit code if shown in the email), then enter your password once to sync it."
       );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtpCode = async () => {
+    const token = otpCode.trim();
+    if (!token) {
+      setError("Enter the verification code from your email.");
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: verifyErr } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token,
+        type: "email",
+      });
+      if (verifyErr) {
+        setError(verifyErr.message);
+        return;
+      }
+      setOtpSent(false);
+      setOtpCode("");
+      setAuthMode("password");
+      setNotice(
+        "Signed in! Now enter your password (initially 25b11ai865) to unlock and sync."
+      );
+      router.refresh();
+      window.location.reload();
     } finally {
       setLoading(false);
     }
@@ -172,10 +207,17 @@ export function RoleSelectorOverlay() {
 
           // Best-effort sync of verified password to Supabase Auth so signInWithPassword
           // works across new browsers and deployed URLs too.
-          try {
-            await supabase.auth.updateUser({ password });
-          } catch {
-            // Non-fatal
+          const { error: syncErr } = await supabase.auth.updateUser({
+            password,
+          });
+          if (
+            syncErr &&
+            !syncErr.message.toLowerCase().includes("different") &&
+            !syncErr.message.toLowerCase().includes("same")
+          ) {
+            setError(
+              `Unlocked locally, but syncing password to Supabase Auth returned: ${syncErr.message}`
+            );
           }
 
           setPassword("");
@@ -419,9 +461,29 @@ export function RoleSelectorOverlay() {
                     )}
 
                     {notice && (
-                      <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-200">
-                        {notice}
-                      </p>
+                      <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+                        <p>{notice}</p>
+                        {otpSent && (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(e.target.value)}
+                              placeholder="6-digit code (optional)"
+                              className="flex-1 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-white focus:border-cyan-400/60 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={handleVerifyOtpCode}
+                              className="rounded-lg bg-emerald-400 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-950 hover:brightness-110"
+                            >
+                              Verify Code
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     <div className="flex gap-2">
